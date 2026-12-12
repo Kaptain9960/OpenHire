@@ -1,0 +1,337 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny all unspecified collections and operations
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalUrl(val) {
+      return val is string && val.size() <= 250 && (val == '' || val.matches('^https?://.*$'));
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'headline', 'workspaceMode', 'companyName',
+          'location', 'bio', 'portfolioUrl', 'skills', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'headline', 'workspaceMode', 'companyName',
+          'location', 'bio', 'portfolioUrl', 'skills', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80
+        && data.headline is string && data.headline.size() <= 120
+        && data.workspaceMode in ['candidate', 'hiring']
+        && data.companyName is string && data.companyName.size() <= 100
+        && data.location is string && data.location.size() <= 100
+        && data.bio is string && data.bio.size() <= 600
+        && isValidOptionalUrl(data.portfolioUrl)
+        && data.skills is list && data.skills.size() <= 12
+        && (data.skills.size() == 0 || (data.skills[0] is string && data.skills[0].size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll([
+          'title', 'companyName', 'department', 'location', 'workMode',
+          'employmentType', 'experienceLevel', 'salaryMin', 'salaryMax',
+          'currency', 'summary', 'description', 'requirements', 'status',
+          'recruiterId', 'recruiterName', 'applicationsCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'companyName', 'department', 'location', 'workMode',
+          'employmentType', 'experienceLevel', 'salaryMin', 'salaryMax',
+          'currency', 'summary', 'description', 'requirements', 'status',
+          'recruiterId', 'recruiterName', 'applicationsCount', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 100
+        && data.department in ['Engineering', 'Design', 'Product', 'Data', 'Operations', 'Marketing', 'Finance']
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 100
+        && data.workMode in ['remote', 'hybrid', 'onsite']
+        && data.employmentType in ['full-time', 'contract', 'part-time', 'internship']
+        && data.experienceLevel in ['entry', 'mid', 'senior', 'staff', 'lead']
+        && (data.salaryMin is int || data.salaryMin is float) && data.salaryMin >= 0 && data.salaryMin <= 2000000
+        && (data.salaryMax is int || data.salaryMax is float) && data.salaryMax >= data.salaryMin && data.salaryMax <= 3000000
+        && data.currency in ['USD', 'EUR', 'GBP']
+        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 400
+        && data.description is string && data.description.size() >= 20 && data.description.size() <= 4000
+        && data.requirements is list && data.requirements.size() >= 1 && data.requirements.size() <= 12
+        && data.requirements[0] is string && data.requirements[0].size() >= 2 && data.requirements[0].size() <= 200
+        && data.status in ['open', 'paused', 'closed']
+        && isValidId(data.recruiterId)
+        && data.recruiterName is string && data.recruiterName.size() >= 2 && data.recruiterName.size() <= 80
+        && data.applicationsCount is int && data.applicationsCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll([
+          'jobId', 'jobTitle', 'companyName', 'recruiterId', 'candidateId',
+          'candidateName', 'candidateHeadline', 'coverNote', 'portfolioUrl',
+          'yearsExperience', 'stage', 'recruiterNotes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'jobId', 'jobTitle', 'companyName', 'recruiterId', 'candidateId',
+          'candidateName', 'candidateHeadline', 'coverNote', 'portfolioUrl',
+          'yearsExperience', 'stage', 'recruiterNotes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.jobId)
+        && data.jobTitle is string && data.jobTitle.size() >= 3 && data.jobTitle.size() <= 120
+        && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 100
+        && isValidId(data.recruiterId)
+        && isValidId(data.candidateId)
+        && data.candidateName is string && data.candidateName.size() >= 2 && data.candidateName.size() <= 80
+        && data.candidateHeadline is string && data.candidateHeadline.size() >= 2 && data.candidateHeadline.size() <= 120
+        && data.coverNote is string && data.coverNote.size() >= 20 && data.coverNote.size() <= 2000
+        && isValidOptionalUrl(data.portfolioUrl)
+        && (data.yearsExperience is int || data.yearsExperience is float) && data.yearsExperience >= 0 && data.yearsExperience <= 60
+        && data.stage in ['submitted', 'reviewing', 'interview', 'offer', 'hired', 'rejected', 'withdrawn']
+        && data.recruiterNotes is string && data.recruiterNotes.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedJob(data) {
+      return data.keys().hasAll(['jobId', 'userId', 'jobTitle', 'companyName', 'location', 'createdAt'])
+        && data.keys().hasOnly(['jobId', 'userId', 'jobTitle', 'companyName', 'location', 'createdAt'])
+        && isValidId(data.jobId)
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.jobTitle is string && data.jobTitle.size() >= 3 && data.jobTitle.size() <= 120
+        && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 100
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 100
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAlertPreference(data) {
+      return data.keys().hasAll(['uid', 'enabled', 'sectors', 'countries', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'enabled', 'sectors', 'countries', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.enabled is bool
+        && data.sectors is list && data.sectors.size() <= 12
+        && (data.sectors.size() == 0 || (data.sectors[0] is string && data.sectors[0].size() <= 60))
+        && data.countries is list && data.countries.size() <= 12
+        && (data.countries.size() == 0 || (data.countries[0] is string && data.countries[0].size() <= 60))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /userProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'headline', 'workspaceMode', 'companyName',
+          'location', 'bio', 'portfolioUrl', 'skills', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /userPrivate/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserPrivate(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserPrivate(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /jobs/{jobId} {
+      allow get: if isValidId(jobId) && (
+        existing().status == 'open' || (isSignedIn() && existing().recruiterId == request.auth.uid)
+      );
+      allow list: if existing().status == 'open' || (isSignedIn() && existing().recruiterId == request.auth.uid);
+      allow create: if isEmailVerified()
+        && isValidId(jobId)
+        && isValidJob(incoming())
+        && incoming().recruiterId == request.auth.uid
+        && incoming().status in ['open', 'paused']
+        && incoming().applicationsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(jobId)
+        && isValidJob(incoming())
+        && existing().status != 'closed'
+        && incoming().recruiterId == existing().recruiterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().recruiterId == request.auth.uid
+            && incoming().applicationsCount == existing().applicationsCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'companyName', 'department', 'location', 'workMode',
+              'employmentType', 'experienceLevel', 'salaryMin', 'salaryMax',
+              'currency', 'summary', 'description', 'requirements', 'status',
+              'recruiterName', 'updatedAt'
+            ])
+          )
+          ||
+          (
+            existing().status == 'open'
+            && existing().recruiterId != request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['applicationsCount', 'updatedAt'])
+            && incoming().applicationsCount == existing().applicationsCount + 1
+            && getAfter(/databases/$(database)/documents/applications/$(jobId + '_' + request.auth.uid)).data.candidateId == request.auth.uid
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /applications/{applicationId} {
+      allow get: if isSignedIn() && isValidId(applicationId) && (
+        existing().candidateId == request.auth.uid || existing().recruiterId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        existing().candidateId == request.auth.uid || existing().recruiterId == request.auth.uid
+      );
+      allow create: if isEmailVerified()
+        && isValidId(applicationId)
+        && isValidApplication(incoming())
+        && incoming().candidateId == request.auth.uid
+        && applicationId == incoming().jobId + '_' + request.auth.uid
+        && incoming().stage == 'submitted'
+        && incoming().recruiterNotes == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/jobs/$(incoming().jobId))
+        && get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.status == 'open'
+        && get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.recruiterId == incoming().recruiterId
+        && get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.recruiterId != request.auth.uid
+        && getAfter(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.applicationsCount
+          == get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.applicationsCount + 1;
+      allow update: if isEmailVerified()
+        && isValidId(applicationId)
+        && isValidApplication(incoming())
+        && !(existing().stage in ['hired', 'rejected', 'withdrawn'])
+        && incoming().jobId == existing().jobId
+        && incoming().jobTitle == existing().jobTitle
+        && incoming().companyName == existing().companyName
+        && incoming().recruiterId == existing().recruiterId
+        && incoming().candidateId == existing().candidateId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().recruiterId == request.auth.uid
+            && incoming().stage in ['submitted', 'reviewing', 'interview', 'offer', 'hired', 'rejected']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'recruiterNotes', 'updatedAt'])
+          )
+          ||
+          (
+            existing().candidateId == request.auth.uid
+            && incoming().stage == 'withdrawn'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /savedJobs/{savedId} {
+      allow get: if isSignedIn() && isValidId(savedId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isEmailVerified()
+        && isValidId(savedId)
+        && isValidSavedJob(incoming())
+        && savedId == incoming().jobId + '_' + request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/jobs/$(incoming().jobId));
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(savedId) && existing().userId == request.auth.uid;
+    }
+
+    match /alertPreferences/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidAlertPreference(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidAlertPreference(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'sectors', 'countries', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

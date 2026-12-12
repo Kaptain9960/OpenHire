@@ -1,0 +1,401 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public display profile for an OpenHire candidate or hiring team member (strictly free of PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "workspaceMode": {
+          "type": "string",
+          "enum": ["candidate", "hiring"]
+        },
+        "companyName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "location": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "portfolioUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 250
+        },
+        "skills": {
+          "type": "array",
+          "description": "Bounded list of up to 12 concise skill labels."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "headline",
+        "workspaceMode",
+        "companyName",
+        "location",
+        "bio",
+        "portfolioUrl",
+        "skills",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Owner-only PII record isolating user email from public profiles.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "An open, paused, or closed role posted by a hiring team on OpenHire.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "companyName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "department": {
+          "type": "string",
+          "enum": ["Engineering", "Design", "Product", "Data", "Operations", "Marketing", "Finance"]
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "workMode": {
+          "type": "string",
+          "enum": ["remote", "hybrid", "onsite"]
+        },
+        "employmentType": {
+          "type": "string",
+          "enum": ["full-time", "contract", "part-time", "internship"]
+        },
+        "experienceLevel": {
+          "type": "string",
+          "enum": ["entry", "mid", "senior", "staff", "lead"]
+        },
+        "salaryMin": {
+          "type": "number"
+        },
+        "salaryMax": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP"]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 400
+        },
+        "description": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 4000
+        },
+        "requirements": {
+          "type": "array",
+          "description": "Bounded list of 1 to 12 role requirement statements."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "paused", "closed"]
+        },
+        "recruiterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recruiterName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "applicationsCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "companyName",
+        "department",
+        "location",
+        "workMode",
+        "employmentType",
+        "experienceLevel",
+        "salaryMin",
+        "salaryMax",
+        "currency",
+        "summary",
+        "description",
+        "requirements",
+        "status",
+        "recruiterId",
+        "recruiterName",
+        "applicationsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "Candidate job application tracked across hiring pipeline stages.",
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jobTitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "companyName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "recruiterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "candidateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "candidateName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "candidateHeadline": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "coverNote": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 2000
+        },
+        "portfolioUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 250
+        },
+        "yearsExperience": {
+          "type": "number"
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["submitted", "reviewing", "interview", "offer", "hired", "rejected", "withdrawn"]
+        },
+        "recruiterNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "jobId",
+        "jobTitle",
+        "companyName",
+        "recruiterId",
+        "candidateId",
+        "candidateName",
+        "candidateHeadline",
+        "coverNote",
+        "portfolioUrl",
+        "yearsExperience",
+        "stage",
+        "recruiterNotes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedJob": {
+      "title": "SavedJob",
+      "description": "Candidate bookmark linking a user to a saved open job role.",
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jobTitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "companyName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["jobId", "userId", "jobTitle", "companyName", "location", "createdAt"]
+    },
+    "AlertPreference": {
+      "title": "AlertPreference",
+      "description": "Owner-only job vacancy email notification preferences (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "sectors": {
+          "type": "array",
+          "description": "Bounded list of up to 12 subscribed job sectors (empty means all sectors)."
+        },
+        "countries": {
+          "type": "array",
+          "description": "Bounded list of up to 12 subscribed countries (empty means all countries)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "enabled", "sectors", "countries", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public display profiles for OpenHire members without PII."
+    },
+    "/userPrivate/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only private user records containing email PII."
+    },
+    "/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/Job" },
+      "description": "Job postings authored by hiring managers and browsed by candidates."
+    },
+    "/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/Application" },
+      "description": "Deterministic-ID (${jobId}_${candidateId}) job applications visible only to candidate and job recruiter."
+    },
+    "/savedJobs/{savedId}": {
+      "schema": { "$ref": "#/entities/SavedJob" },
+      "description": "Deterministic-ID (${jobId}_${userId}) saved job bookmarks owned by a user."
+    },
+    "/alertPreferences/{userId}": {
+      "schema": { "$ref": "#/entities/AlertPreference" },
+      "description": "Owner-only job alert sector and country subscription settings."
+    }
+  }
+}

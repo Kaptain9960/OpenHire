@@ -1,0 +1,6 @@
+{
+  "name": "OpenHire",
+  "description": "OpenHire talent marketplace and hiring pipeline workspace powered by Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
