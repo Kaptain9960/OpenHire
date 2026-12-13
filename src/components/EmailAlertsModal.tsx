@@ -28,10 +28,11 @@ const SECTORS: GlobalSector[] = [
 ];
 
 export function EmailAlertsModal({ availableCountries, onClose }: EmailAlertsModalProps) {
-  const { user, signInWithGoogle } = useAuth();
+  const { user, openAuthModal, resendVerificationEmail, refreshAuthUser } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [selectedSectors, setSelectedSectors] = useState<string[]>([]);
   const [selectedCountries, setSelectedCountries] = useState<string[]>([]);
@@ -43,7 +44,7 @@ export function EmailAlertsModal({ availableCountries, onClose }: EmailAlertsMod
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) {
+    if (!user || !user.emailVerified) {
       setLoading(false);
       return;
     }
@@ -108,11 +109,13 @@ export function EmailAlertsModal({ availableCountries, onClose }: EmailAlertsMod
       setDispatches((prev) => [res.dispatch, ...prev].slice(0, 15));
       setTransportConfigured(res.transportConfigured);
       setTransportLabel(res.transportLabel);
-      setFeedback(
-        res.dispatch.status === 'sent'
-          ? `Test job alert email sent to ${email}.`
-          : res.dispatch.detail
-      );
+      if (res.dispatch.status === 'sent') {
+        setFeedback(`Test job alert email sent to ${email}.`);
+      } else if (res.dispatch.status === 'failed') {
+        setError(`Email delivery failed: ${res.dispatch.detail}`);
+      } else {
+        setFeedback(res.dispatch.detail);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to trigger test email.');
     } finally {
@@ -157,16 +160,67 @@ export function EmailAlertsModal({ availableCountries, onClose }: EmailAlertsMod
             <div className="space-y-1 max-w-md mx-auto">
               <p className="text-sm font-medium text-slate-900">Sign in to activate email alerts</p>
               <p className="text-xs text-slate-600">
-                Sign in with your Google account so OpenHire can verify your email address and deliver vacancy notifications automatically.
+                Sign in with Google or email so OpenHire can verify your address and deliver vacancy notifications automatically.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => void signInWithGoogle()}
+              onClick={() => {
+                onClose();
+                openAuthModal();
+              }}
               className="px-4 py-2 text-sm font-medium text-white bg-[#1D4ED8] rounded-lg hover:bg-[#1E40AF] cursor-pointer"
             >
-              Sign in with Google
+              Sign in
             </button>
+          </div>
+        ) : !user.emailVerified ? (
+          <div className="py-8 text-center space-y-4">
+            <div className="mx-auto w-11 h-11 rounded-lg bg-amber-50 flex items-center justify-center text-amber-700">
+              <Mail className="w-5 h-5" />
+            </div>
+            <div className="space-y-1 max-w-md mx-auto">
+              <p className="text-sm font-medium text-slate-900">Verify your email address</p>
+              <p className="text-xs text-slate-600">
+                Click the verification link sent to <strong>{user.email}</strong> to activate automatic job vacancy alerts.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-2.5">
+              <button
+                type="button"
+                disabled={verifying}
+                onClick={async () => {
+                  setVerifying(true);
+                  try {
+                    await resendVerificationEmail();
+                    setFeedback(`Verification email re-sent to ${user.email}.`);
+                  } finally {
+                    setVerifying(false);
+                  }
+                }}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+              >
+                Resend Verification
+              </button>
+              <button
+                type="button"
+                disabled={verifying}
+                onClick={async () => {
+                  setVerifying(true);
+                  try {
+                    const ok = await refreshAuthUser();
+                    if (!ok) {
+                      setError('Email is not verified yet. Open the link in your inbox first.');
+                    }
+                  } finally {
+                    setVerifying(false);
+                  }
+                }}
+                className="px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] rounded-lg hover:bg-[#1E40AF] cursor-pointer"
+              >
+                I&apos;ve Verified — Refresh
+              </button>
+            </div>
           </div>
         ) : loading ? (
           <div className="py-8 space-y-3 animate-pulse">

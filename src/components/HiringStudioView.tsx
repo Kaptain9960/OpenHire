@@ -72,7 +72,7 @@ export function HiringStudioView({
   loading,
   onRefresh,
 }: HiringStudioViewProps) {
-  const { user, profile, signInWithGoogle } = useAuth();
+  const { user, profile, openAuthModal } = useAuth();
   const [subTab, setSubTab] = useState<StudioSubTab>('pipeline');
 
   // Job creation / editing state
@@ -136,15 +136,15 @@ export function HiringStudioView({
             OpenHire Hiring Studio
           </h2>
           <p className="text-sm text-slate-600">
-            Sign in with your Google account to publish roles, manage openings, and advance candidates through structured interview stages.
+            Sign in with Google or email to publish roles, manage openings, and advance candidates through structured interview stages.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => void signInWithGoogle()}
+          onClick={openAuthModal}
           className="px-4 py-2 text-sm font-medium text-white bg-[#1D4ED8] rounded-lg hover:bg-[#1E40AF] transition-colors cursor-pointer"
         >
-          Sign in with Google
+          Sign in
         </button>
       </div>
     );

@@ -14,6 +14,7 @@ import { MyApplicationsView } from './components/MyApplicationsView';
 import { OfflineBanner } from './components/PWAInstallControl';
 import { ProfileModal } from './components/ProfileModal';
 import { SavedRolesView } from './components/SavedRolesView';
+import { SignInModal } from './components/SignInModal';
 import { NavTab, TopBar } from './components/TopBar';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import {
@@ -35,7 +36,16 @@ import {
 import { Application, GlobalAggregatorMeta, GlobalJob, Job, SavedJob } from './types';
 
 function OpenHireShell() {
-  const { user, authReady, profile, authError, clearAuthError } = useAuth();
+  const {
+    user,
+    authReady,
+    profile,
+    authError,
+    clearAuthError,
+    resendVerificationEmail,
+    refreshAuthUser,
+  } = useAuth();
+  const [verifyingBusy, setVerifyingBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('explore');
   const [directJobs, setDirectJobs] = useState<Job[]>([]);
   const [globalJobs, setGlobalJobs] = useState<GlobalJob[]>([]);
@@ -226,8 +236,54 @@ function OpenHireShell() {
       />
       <OfflineBanner />
 
-      {(authError || actionBanner) && (
-        <div className="max-w-[1320px] w-full mx-auto px-4 sm:px-8 pt-4">
+      {(authError || actionBanner || (user && !user.emailVerified)) && (
+        <div className="max-w-[1320px] w-full mx-auto px-4 sm:px-8 pt-4 space-y-2">
+          {user && !user.emailVerified && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 text-xs sm:text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg">
+              <span>
+                Please verify your email address ({user.email}) via the link in your inbox to enable job applications, Hiring Studio, and email alerts.
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={verifyingBusy}
+                  onClick={async () => {
+                    setVerifyingBusy(true);
+                    try {
+                      await resendVerificationEmail();
+                      setActionBanner(`Verification link re-sent to ${user.email}.`);
+                    } finally {
+                      setVerifyingBusy(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 text-xs font-medium text-amber-900 bg-white border border-amber-300 rounded-md hover:bg-amber-100 cursor-pointer"
+                >
+                  Resend Email
+                </button>
+                <button
+                  type="button"
+                  disabled={verifyingBusy}
+                  onClick={async () => {
+                    setVerifyingBusy(true);
+                    try {
+                      const verified = await refreshAuthUser();
+                      if (verified) {
+                        setActionBanner('Email verified! Your OpenHire workspace and email alerts are active.');
+                        void refreshAll();
+                      } else {
+                        setActionBanner('Email is not verified yet. Open the verification link in your inbox first.');
+                      }
+                    } finally {
+                      setVerifyingBusy(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 text-xs font-medium text-white bg-[#1D4ED8] rounded-md hover:bg-[#1E40AF] cursor-pointer"
+                >
+                  I&apos;ve Verified — Refresh
+                </button>
+              </div>
+            </div>
+          )}
           {authError && (
             <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg">
               <span>{authError}</span>
@@ -242,7 +298,7 @@ function OpenHireShell() {
             </div>
           )}
           {actionBanner && (
-            <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg mt-2">
+            <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg">
               <span>{actionBanner}</span>
               <button
                 type="button"
@@ -360,6 +416,8 @@ function OpenHireShell() {
           onClose={() => setAlertsModalOpen(false)}
         />
       )}
+
+      <SignInModal onNotice={(msg) => setActionBanner(msg)} />
     </div>
   );
 }

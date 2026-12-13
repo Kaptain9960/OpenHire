@@ -24,7 +24,7 @@ export function SavedRolesView({
   onSelectApply,
   onBrowseRoles,
 }: SavedRolesViewProps) {
-  const { user, signInWithGoogle } = useAuth();
+  const { user, openAuthModal } = useAuth();
   const totalSaved = (user ? savedJobs.length : 0) + savedGlobalJobs.length;
 
   return (
@@ -48,14 +48,14 @@ export function SavedRolesView({
       {!user && savedGlobalJobs.length === 0 && (
         <div className="bg-[#FAFBFD] border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <p className="text-sm text-slate-600">
-            Sign in with Google to also sync direct OpenHire role bookmarks across your devices.
+            Sign in to also sync direct OpenHire role bookmarks across your devices.
           </p>
           <button
             type="button"
-            onClick={() => void signInWithGoogle()}
+            onClick={openAuthModal}
             className="px-4 py-2 text-sm font-medium text-white bg-[#1D4ED8] rounded-lg hover:bg-[#1E40AF] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Sign in with Google
+            Sign in
           </button>
         </div>
       )}

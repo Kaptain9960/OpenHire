@@ -28,7 +28,7 @@ export function MyApplicationsView({
   onWithdraw,
   onBrowseRoles,
 }: MyApplicationsViewProps) {
-  const { user, signInWithGoogle } = useAuth();
+  const { user, openAuthModal } = useAuth();
   const [confirmWithdrawId, setConfirmWithdrawId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -43,15 +43,15 @@ export function MyApplicationsView({
             Track your active applications
           </h2>
           <p className="text-sm text-slate-600">
-            Sign in with your Google account to view real-time interview stages, hiring notes, and application history.
+            Sign in with Google or email to view real-time interview stages, hiring notes, and application history.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => void signInWithGoogle()}
+          onClick={openAuthModal}
           className="px-4 py-2 text-sm font-medium text-white bg-[#1D4ED8] rounded-lg hover:bg-[#1E40AF] transition-colors cursor-pointer"
         >
-          Sign in with Google
+          Sign in
         </button>
       </div>
     );

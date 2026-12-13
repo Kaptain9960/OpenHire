@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -21,7 +22,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const isProd = process.env.NODE_ENV === 'production';
+const DIST_DIR = path.resolve(__dirname, 'dist');
+const isProd =
+  process.env.NODE_ENV === 'production' ||
+  (process.env.npm_lifecycle_event === 'start' && fs.existsSync(path.join(DIST_DIR, 'index.html')));
 
 const VALID_SECTORS = new Set<string>(ALL_GLOBAL_SECTORS);
 const directNotifyWindow = new Map<string, number[]>();
@@ -136,11 +140,19 @@ async function startServer() {
         ? req.body.displayName.trim().slice(0, 80)
         : decoded.name || decoded.email.split('@')[0];
 
+    const existingSub = emailAlertService.getSubscriber(decoded.uid);
     const record = emailAlertService.upsertSubscriber({
       uid: decoded.uid,
       email: decoded.email,
       displayName,
     });
+
+    if (!existingSub && record.enabled) {
+      const latestJobs = globalJobAggregator.getAllJobs().slice(0, 4);
+      if (latestJobs.length > 0) {
+        void emailAlertService.sendAlertToSubscriber(record, latestJobs, { isTest: false });
+      }
+    }
 
     res.json({
       subscription: {
@@ -343,10 +355,9 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(express.static(DIST_DIR));
     app.get('*', (_req, res) => {
-      const indexHtml = path.join(distDir, 'index.html');
+      const indexHtml = path.join(DIST_DIR, 'index.html');
       if (fs.existsSync(indexHtml)) {
         res.sendFile(indexHtml);
       } else {

@@ -74,7 +74,7 @@ export function ProfileModal({ onClose }: ProfileModalProps) {
               Profile &amp; Preferences
             </h2>
             <p className="text-xs text-slate-500">
-              Private account email: {privateInfo?.email || 'Verified Google Account'}
+              Private account email: {privateInfo?.email || 'Verified Account'}
             </p>
           </div>
           <button

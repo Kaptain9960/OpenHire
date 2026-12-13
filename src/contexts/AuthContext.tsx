@@ -1,5 +1,17 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut as fbSignOut, User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  getRedirectResult,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut as fbSignOut,
+  updateProfile,
+  User,
+} from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase';
 import { handleFirestoreError, OperationType } from '../lib/firestoreError';
@@ -25,13 +37,71 @@ interface AuthContextValue {
   privateInfo: UserPrivate | null;
   profileLoading: boolean;
   authError: string | null;
+  authModalOpen: boolean;
+  popupBlockedInIframe: boolean;
+  openAuthModal: () => void;
+  closeAuthModal: () => void;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleRedirect: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (displayName: string, email: string, password: string) => Promise<string>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
+  refreshAuthUser: () => Promise<boolean>;
   signOut: () => Promise<void>;
   saveProfile: (input: ProfileUpdateInput) => Promise<void>;
   clearAuthError: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function isInIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function getFirebaseErrorCode(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === 'string') return code;
+  }
+  return '';
+}
+
+function formatAuthErrorMessage(error: unknown): string {
+  const code = getFirebaseErrorCode(error);
+  const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return `Sign-in is not yet authorized for "${host}". Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains.`;
+    case 'auth/popup-blocked':
+      return 'Browser blocked the Google sign-in pop-up. Allow pop-ups for this site or open OpenHire in a new browser tab.';
+    case 'auth/cancelled-popup-request':
+      return 'Sign-in was interrupted by another sign-in request. Please try again.';
+    case 'auth/operation-not-allowed':
+      return 'This sign-in provider is not enabled in Firebase Console → Authentication → Sign-in method.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Incorrect email or password. Please check your credentials and try again.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/email-already-in-use':
+      return 'An account already exists with this email. Switch to Sign In or reset your password.';
+    case 'auth/weak-password':
+      return 'Password must be at least 6 characters long.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error during authentication. Check your internet connection and retry.';
+    default:
+      return error instanceof Error ? error.message : 'Unable to complete authentication.';
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -40,6 +110,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [privateInfo, setPrivateInfo] = useState<UserPrivate | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [popupBlockedInIframe, setPopupBlockedInIframe] = useState(false);
 
   const loadOrCreateUserRecords = useCallback(async (firebaseUser: User) => {
     setProfileLoading(true);
@@ -103,17 +175,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         );
       }
     } catch (error) {
-      handleFirestoreError(error, OperationType.GET, `${profilePath} | ${privatePath}`);
+      // Log structured Firestore diagnostic without crashing onAuthStateChanged with an unhandled rejection
+      try {
+        handleFirestoreError(error, OperationType.GET, `${profilePath} | ${privatePath}`);
+      } catch (structuredErr) {
+        console.warn('User profile sync deferred:', structuredErr);
+      }
     } finally {
       setProfileLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    void getRedirectResult(auth).catch((error) => {
+      const code = getFirebaseErrorCode(error);
+      if (code && code !== 'auth/no-auth-event') {
+        setAuthError(formatAuthErrorMessage(error));
+      }
+    });
+
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
+        setAuthModalOpen(false);
+        setPopupBlockedInIframe(false);
         void loadOrCreateUserRecords(nextUser);
       } else {
         setProfile(null);
@@ -124,17 +210,120 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return unsubscribe;
   }, [loadOrCreateUserRecords]);
 
-  const signInWithGoogle = useCallback(async () => {
+  const openAuthModal = useCallback(() => {
+    setAuthError(null);
+    setPopupBlockedInIframe(false);
+    setAuthModalOpen(true);
+  }, []);
+
+  const closeAuthModal = useCallback(() => {
+    setAuthModalOpen(false);
+  }, []);
+
+  const signInWithGoogleRedirect = useCallback(async () => {
     setAuthError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithRedirect(auth, googleProvider);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Unable to sign in with Google.';
-      if (!msg.includes('popup-closed-by-user')) {
-        setAuthError(msg);
-      }
+      setAuthError(formatAuthErrorMessage(error));
     }
   }, []);
+
+  const signInWithGoogle = useCallback(async () => {
+    setAuthError(null);
+    setPopupBlockedInIframe(false);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      setAuthModalOpen(false);
+    } catch (error) {
+      const code = getFirebaseErrorCode(error);
+      if (code === 'auth/popup-closed-by-user') {
+        return;
+      }
+
+      const shouldFallbackToRedirect =
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        code === 'auth/web-storage-unsupported';
+
+      if (shouldFallbackToRedirect && !isInIframe()) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          setAuthError(formatAuthErrorMessage(redirectErr));
+          return;
+        }
+      }
+
+      if (shouldFallbackToRedirect && isInIframe()) {
+        setPopupBlockedInIframe(true);
+      }
+
+      setAuthError(formatAuthErrorMessage(error));
+    }
+  }, []);
+
+  const signInWithEmail = useCallback(async (email: string, password: string) => {
+    setAuthError(null);
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+      setAuthModalOpen(false);
+    } catch (error) {
+      const msg = formatAuthErrorMessage(error);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  }, []);
+
+  const signUpWithEmail = useCallback(
+    async (displayName: string, email: string, password: string): Promise<string> => {
+      setAuthError(null);
+      try {
+        const cleanName = sanitizeText(displayName, FIELD_LIMITS.displayNameMax);
+        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        if (cleanName.length >= 2) {
+          await updateProfile(cred.user, { displayName: cleanName });
+        }
+        await sendEmailVerification(cred.user);
+        setAuthModalOpen(false);
+        return `Account created! A verification link was sent to ${email.trim()}. Click that link, then click "I've Verified — Refresh" to activate email alerts and applications.`;
+      } catch (error) {
+        const msg = formatAuthErrorMessage(error);
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+    },
+    []
+  );
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    setAuthError(null);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (error) {
+      const msg = formatAuthErrorMessage(error);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  }, []);
+
+  const resendVerificationEmail = useCallback(async () => {
+    if (!auth.currentUser) throw new Error('Sign in first to resend verification email.');
+    await sendEmailVerification(auth.currentUser);
+  }, []);
+
+  const refreshAuthUser = useCallback(async (): Promise<boolean> => {
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    const refreshed = auth.currentUser;
+    setUser(refreshed);
+    if (refreshed.emailVerified) {
+      await loadOrCreateUserRecords(refreshed);
+      return true;
+    }
+    return false;
+  }, [loadOrCreateUserRecords]);
 
   const signOut = useCallback(async () => {
     setAuthError(null);
@@ -186,7 +375,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user]
   );
 
-  const clearAuthError = useCallback(() => setAuthError(null), []);
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+    setPopupBlockedInIframe(false);
+  }, []);
 
   return (
     <AuthContext.Provider
@@ -197,7 +389,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         privateInfo,
         profileLoading,
         authError,
+        authModalOpen,
+        popupBlockedInIframe,
+        openAuthModal,
+        closeAuthModal,
         signInWithGoogle,
+        signInWithGoogleRedirect,
+        signInWithEmail,
+        signUpWithEmail,
+        sendPasswordReset,
+        resendVerificationEmail,
+        refreshAuthUser,
         signOut,
         saveProfile,
         clearAuthError,

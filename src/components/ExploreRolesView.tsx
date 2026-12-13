@@ -153,7 +153,7 @@ export function ExploreRolesView({
   onNavigateHiring,
   onOpenAlerts,
 }: ExploreRolesViewProps) {
-  const { user, signInWithGoogle } = useAuth();
+  const { user, openAuthModal } = useAuth();
   const [feedScope, setFeedScope] = useState<FeedScope>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sectorFilter, setSectorFilter] = useState<string>('all');
@@ -328,7 +328,7 @@ export function ExploreRolesView({
               onClick={() => {
                 if (isDirect) {
                   if (!user) {
-                    void signInWithGoogle();
+                    openAuthModal();
                     return;
                   }
                   void onToggleSaveDirect(item.raw, savedDirectIdSet.has(item.raw.id));
@@ -363,7 +363,7 @@ export function ExploreRolesView({
                   type="button"
                   onClick={() => {
                     if (!user) {
-                      void signInWithGoogle();
+                      openAuthModal();
                       return;
                     }
                     onSelectApply(item.raw);
@@ -493,7 +493,7 @@ export function ExploreRolesView({
               ) : (
                 <button
                   type="button"
-                  onClick={() => void signInWithGoogle()}
+                  onClick={openAuthModal}
                   className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] sm:min-h-0 text-sm font-medium text-white bg-[#1D4ED8] rounded-lg hover:bg-[#1E40AF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Sign in to Hire or Track Apps

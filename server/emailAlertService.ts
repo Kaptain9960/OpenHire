@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import nodemailer from 'nodemailer';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
+import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
 import type { GlobalJob } from './jobAggregator.ts';
 
 export interface SubscriberRecord {
@@ -303,9 +303,9 @@ class EmailAlertService {
 
   private async deliverEmail(to: string, subject: string, text: string, html: string): Promise<void> {
     const resendKey = process.env.RESEND_API_KEY?.trim();
-    const fromAddr = process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim() || 'OpenHire <onboarding@resend.dev>';
 
     if (resendKey) {
+      const resendFrom = process.env.SMTP_FROM?.trim() || 'OpenHire <onboarding@resend.dev>';
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -313,7 +313,7 @@ class EmailAlertService {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: fromAddr,
+          from: resendFrom,
           to: [to],
           subject,
           text,
@@ -326,6 +326,8 @@ class EmailAlertService {
       }
       return;
     }
+
+    const fromAddr = process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim() || 'OpenHire <no-reply@openhire.app>';
 
     const host = process.env.SMTP_HOST?.trim();
     const user = process.env.SMTP_USER?.trim();

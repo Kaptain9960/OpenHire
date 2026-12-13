@@ -19,7 +19,7 @@ const NAV_ITEMS: { id: NavTab; label: string }[] = [
 ];
 
 export function TopBar({ activeTab, onSelectTab, onOpenProfile, onOpenAlerts }: TopBarProps) {
-  const { user, authReady, profile, signInWithGoogle, signOut } = useAuth();
+  const { user, authReady, profile, openAuthModal, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -134,10 +134,10 @@ export function TopBar({ activeTab, onSelectTab, onOpenProfile, onOpenAlerts }: 
           ) : (
             <button
               type="button"
-              onClick={() => void signInWithGoogle()}
+              onClick={openAuthModal}
               className="px-4 py-2 text-sm font-medium text-white bg-[#1D4ED8] rounded-lg hover:bg-[#1E40AF] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
             >
-              Sign in with Google
+              Sign in
             </button>
           )}
 
