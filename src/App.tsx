@@ -3,11 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExploreRolesView } from './components/ExploreRolesView';
 import { OfflineBanner } from './components/PWAInstallControl';
+import { SignInModal } from './components/SignInModal';
 import { NavTab, TopBar } from './components/TopBar';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import {
@@ -29,26 +30,52 @@ import {
 } from './services/openhireService';
 import { Application, GlobalAggregatorMeta, GlobalJob, Job, SavedJob } from './types';
 
-const ApplyModal = lazy(() =>
+function lazyWithRetry<T extends ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    try {
+      const mod = await factory();
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.removeItem('openhire_chunk_reload');
+      }
+      return mod;
+    } catch (firstErr) {
+      await new Promise((r) => setTimeout(r, 350));
+      try {
+        const mod = await factory();
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.removeItem('openhire_chunk_reload');
+        }
+        return mod;
+      } catch (retryErr) {
+        if (typeof window !== 'undefined' && !window.sessionStorage.getItem('openhire_chunk_reload')) {
+          window.sessionStorage.setItem('openhire_chunk_reload', '1');
+          window.location.reload();
+        }
+        throw retryErr instanceof Error ? retryErr : firstErr;
+      }
+    }
+  });
+}
+
+const ApplyModal = lazyWithRetry(() =>
   import('./components/ApplyModal').then((m) => ({ default: m.ApplyModal }))
 );
-const EmailAlertsModal = lazy(() =>
+const EmailAlertsModal = lazyWithRetry(() =>
   import('./components/EmailAlertsModal').then((m) => ({ default: m.EmailAlertsModal }))
 );
-const HiringStudioView = lazy(() =>
+const HiringStudioView = lazyWithRetry(() =>
   import('./components/HiringStudioView').then((m) => ({ default: m.HiringStudioView }))
 );
-const MyApplicationsView = lazy(() =>
+const MyApplicationsView = lazyWithRetry(() =>
   import('./components/MyApplicationsView').then((m) => ({ default: m.MyApplicationsView }))
 );
-const ProfileModal = lazy(() =>
+const ProfileModal = lazyWithRetry(() =>
   import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal }))
 );
-const SavedRolesView = lazy(() =>
+const SavedRolesView = lazyWithRetry(() =>
   import('./components/SavedRolesView').then((m) => ({ default: m.SavedRolesView }))
-);
-const SignInModal = lazy(() =>
-  import('./components/SignInModal').then((m) => ({ default: m.SignInModal }))
 );
 
 function OpenHireShell() {

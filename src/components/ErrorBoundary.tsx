@@ -45,8 +45,16 @@ export class ErrorBoundary extends Component<Props, State> {
             <p className="text-sm text-slate-600 leading-relaxed break-words">{this.state.message}</p>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 this.setState({ hasError: false, message: '' });
+                try {
+                  if (typeof caches !== 'undefined') {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.map((k) => caches.delete(k)));
+                  }
+                } catch {
+                  // Ignore cache cleanup errors
+                }
                 window.location.reload();
               }}
               className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#1D4ED8] rounded-lg hover:bg-[#1E40AF] transition-colors cursor-pointer"
