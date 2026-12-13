@@ -33,7 +33,9 @@ interface PersistedAlertState {
   sentPairs: Record<string, string>; // `${uid}:${jobId}` -> isoTimestamp
 }
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'openhire-data')
+  : path.resolve(process.cwd(), '.data');
 const STORE_PATH = path.resolve(DATA_DIR, 'alert_subscribers.json');
 
 const SIGNING_SECRET =
@@ -42,14 +44,21 @@ const SIGNING_SECRET =
     : crypto.randomBytes(32).toString('hex');
 
 function getFirebaseProjectId(): string {
-  try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    const raw = fs.readFileSync(configPath, 'utf8');
-    const parsed = JSON.parse(raw) as { projectId?: string };
-    return parsed.projectId || '';
-  } catch {
-    return '';
+  const candidates = [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(path.dirname(new URL(import.meta.url).pathname), '../firebase-applet-config.json'),
+  ];
+  for (const configPath of candidates) {
+    try {
+      if (!fs.existsSync(configPath)) continue;
+      const raw = fs.readFileSync(configPath, 'utf8');
+      const parsed = JSON.parse(raw) as { projectId?: string };
+      if (parsed.projectId) return parsed.projectId;
+    } catch {
+      // try next candidate
+    }
   }
+  return process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0355086441';
 }
 
 function getAdminAuth() {
@@ -93,8 +102,16 @@ function safeHttpUrl(rawUrl: string): string {
 }
 
 function getAppBaseUrl(): string {
-  const raw = process.env.APP_URL || 'http://localhost:3000';
-  return raw.replace(/\/+$/, '');
+  if (process.env.APP_URL?.trim()) {
+    return process.env.APP_URL.trim().replace(/\/+$/, '');
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`;
+  }
+  if (process.env.VERCEL_URL?.trim()) {
+    return `https://${process.env.VERCEL_URL.trim()}`;
+  }
+  return 'http://localhost:3000';
 }
 
 export function isEmailTransportConfigured(): boolean {

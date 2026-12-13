@@ -149,12 +149,28 @@ function OpenHireShell() {
     }
   }, [authReady, loadUserWorkspace]);
 
-  // Real-time Server-Sent Events subscription for automatic new job postings
+  // Real-time Server-Sent Events subscription with automatic 3-min polling fallback on serverless hosts
   useEffect(() => {
-    if (typeof EventSource === 'undefined') return;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    const startPolling = () => {
+      if (pollTimer) return;
+      pollTimer = setInterval(() => {
+        void loadGlobalFeed();
+      }, 3 * 60 * 1000);
+    };
+
+    if (typeof EventSource === 'undefined') {
+      startPolling();
+      return () => {
+        if (pollTimer) clearInterval(pollTimer);
+      };
+    }
+
     const source = new EventSource('/api/jobs/stream');
+    let streamErrors = 0;
 
     const handleMeta = (event: MessageEvent) => {
+      streamErrors = 0;
       try {
         const meta = JSON.parse(event.data) as GlobalAggregatorMeta;
         setGlobalMeta(meta);
@@ -167,6 +183,7 @@ function OpenHireShell() {
     };
 
     const handleJobsUpdate = (event: MessageEvent) => {
+      streamErrors = 0;
       try {
         const payload = JSON.parse(event.data) as {
           meta: GlobalAggregatorMeta;
@@ -186,13 +203,24 @@ function OpenHireShell() {
       }
     };
 
+    const handleStreamError = () => {
+      streamErrors += 1;
+      if (streamErrors >= 2) {
+        source.close();
+        startPolling();
+      }
+    };
+
     source.addEventListener('meta', handleMeta);
     source.addEventListener('jobs-update', handleJobsUpdate);
+    source.addEventListener('error', handleStreamError);
 
     return () => {
       source.removeEventListener('meta', handleMeta);
       source.removeEventListener('jobs-update', handleJobsUpdate);
+      source.removeEventListener('error', handleStreamError);
       source.close();
+      if (pollTimer) clearInterval(pollTimer);
     };
   }, [loadGlobalFeed]);
 

@@ -535,7 +535,9 @@ async function fetchGreenhouseBoard(
 }
 
 const SYNC_INTERVAL_MS = 3 * 60 * 1000; // Automatic sync every 3 minutes
-const JOBS_CACHE_DIR = path.resolve(process.cwd(), '.data');
+const JOBS_CACHE_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'openhire-data')
+  : path.resolve(process.cwd(), '.data');
 const JOBS_CACHE_PATH = path.resolve(JOBS_CACHE_DIR, 'jobs_cache.json');
 
 class GlobalJobAggregator {
@@ -601,6 +603,19 @@ class GlobalJobAggregator {
     this.timer = setInterval(() => {
       void this.syncNow();
     }, SYNC_INTERVAL_MS);
+  }
+
+  async ensureReady(): Promise<void> {
+    if (this.jobsMap.size === 0) {
+      await this.syncNow();
+      return;
+    }
+    if (this.lastSyncedAt) {
+      const ageMs = Date.now() - new Date(this.lastSyncedAt).getTime();
+      if (Number.isFinite(ageMs) && ageMs > SYNC_INTERVAL_MS) {
+        void this.syncNow();
+      }
+    }
   }
 
   subscribe(listener: (meta: AggregatorMeta, newJobs: GlobalJob[]) => void): () => void {
