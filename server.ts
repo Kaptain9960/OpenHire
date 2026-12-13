@@ -1,8 +1,10 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import zlib from 'zlib';
 import {
   emailAlertService,
   getTransportModeLabel,
@@ -45,6 +47,7 @@ function allowDirectNotify(uid: string): boolean {
 
 async function startServer() {
   const app = express();
+  const httpServer = http.createServer(app);
   app.use(express.json({ limit: '256kb' }));
 
   // Automatically notify subscribed users whenever the background aggregator finds new jobs
@@ -83,10 +86,24 @@ async function startServer() {
       offset: Number.isFinite(offset) ? offset : 0,
     });
 
-    res.json({
+    const payload = JSON.stringify({
       ...result,
       meta: globalJobAggregator.getMeta(),
     });
+    const acceptEncoding = req.headers['accept-encoding'] || '';
+    if (typeof acceptEncoding === 'string' && acceptEncoding.includes('gzip')) {
+      zlib.gzip(payload, (err, compressed) => {
+        if (err) {
+          res.type('application/json').send(payload);
+          return;
+        }
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.type('application/json').send(compressed);
+      });
+      return;
+    }
+    res.type('application/json').send(payload);
   });
 
   app.post('/api/jobs/sync', async (_req, res) => {
@@ -350,7 +367,12 @@ async function startServer() {
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: { server: httpServer },
+        watch: null,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -366,7 +388,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`OpenHire server listening on http://0.0.0.0:${PORT}`);
   });
 }

@@ -9,6 +9,17 @@ export interface GlobalJobsResponse {
   meta: GlobalAggregatorMeta;
 }
 
+export function loadCachedGlobalJobs(): GlobalJobsResponse | null {
+  try {
+    const cached = localStorage.getItem(CACHE_KEY);
+    if (!cached) return null;
+    const parsed = JSON.parse(cached) as GlobalJobsResponse;
+    return Array.isArray(parsed?.jobs) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchGlobalJobs(params?: {
   country?: string;
   sector?: string;
@@ -21,7 +32,7 @@ export async function fetchGlobalJobs(params?: {
   if (params?.sector && params.sector !== 'all') qs.set('sector', params.sector);
   if (params?.workMode && params.workMode !== 'all') qs.set('workMode', params.workMode);
   if (params?.q) qs.set('q', params.q);
-  qs.set('limit', String(params?.limit || 180));
+  qs.set('limit', String(params?.limit || 120));
 
   try {
     const res = await fetch(`/api/jobs?${qs.toString()}`);

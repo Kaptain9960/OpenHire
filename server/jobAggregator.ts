@@ -1,3 +1,6 @@
+import fs from 'fs';
+import path from 'path';
+
 export type GlobalSector =
   | 'Tech & Engineering'
   | 'Education'
@@ -78,8 +81,14 @@ function stripHtml(html: string): string {
     .trim();
 }
 
-function makeSummary(text: string, max = 260): string {
+function makeSummary(text: string, max = 240): string {
   const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, max - 1).trimEnd()}…`;
+}
+
+function makeBoundedDescription(text: string, max = 1400): string {
+  const clean = text.trim();
   if (clean.length <= max) return clean;
   return `${clean.slice(0, max - 1).trimEnd()}…`;
 }
@@ -526,6 +535,8 @@ async function fetchGreenhouseBoard(
 }
 
 const SYNC_INTERVAL_MS = 3 * 60 * 1000; // Automatic sync every 3 minutes
+const JOBS_CACHE_DIR = path.resolve(process.cwd(), '.data');
+const JOBS_CACHE_PATH = path.resolve(JOBS_CACHE_DIR, 'jobs_cache.json');
 
 class GlobalJobAggregator {
   private jobsMap = new Map<string, GlobalJob>();
@@ -537,6 +548,52 @@ class GlobalJobAggregator {
   private newInLastSync = 0;
   private listeners = new Set<(meta: AggregatorMeta, newJobs: GlobalJob[]) => void>();
   private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor() {
+    this.loadCacheFromDisk();
+  }
+
+  private loadCacheFromDisk(): void {
+    try {
+      if (!fs.existsSync(JOBS_CACHE_PATH)) return;
+      const raw = fs.readFileSync(JOBS_CACHE_PATH, 'utf8');
+      const parsed = JSON.parse(raw) as {
+        lastSyncedAt?: string | null;
+        activeSources?: { name: string; count: number; ok: boolean }[];
+        jobs?: GlobalJob[];
+      };
+      if (Array.isArray(parsed.jobs)) {
+        for (const job of parsed.jobs) {
+          if (job?.id && job?.title) {
+            this.jobsMap.set(job.id, {
+              ...job,
+              description: makeBoundedDescription(job.description || job.summary || ''),
+              isNew: false,
+            });
+            this.knownIds.add(job.id);
+          }
+        }
+        this.lastSyncedAt = parsed.lastSyncedAt || null;
+        this.activeSources = Array.isArray(parsed.activeSources) ? parsed.activeSources : [];
+      }
+    } catch {
+      // Ignore corrupt cache and repopulate on first sync
+    }
+  }
+
+  private saveCacheToDisk(): void {
+    try {
+      fs.mkdirSync(JOBS_CACHE_DIR, { recursive: true, mode: 0o700 });
+      const payload = {
+        lastSyncedAt: this.lastSyncedAt,
+        activeSources: this.activeSources,
+        jobs: this.getAllJobs().slice(0, 400),
+      };
+      fs.writeFileSync(JOBS_CACHE_PATH, JSON.stringify(payload), { mode: 0o600 });
+    } catch {
+      // Non-fatal cache write error
+    }
+  }
 
   start(): void {
     if (this.timer) return;
@@ -630,6 +687,7 @@ class GlobalJobAggregator {
             const existingJob = this.jobsMap.get(job.id);
             const finalJob: GlobalJob = {
               ...job,
+              description: makeBoundedDescription(job.description || job.summary || ''),
               fetchedAt: existingJob ? existingJob.fetchedAt : nowIso,
               isNew: isBrandNew,
             };
@@ -651,6 +709,7 @@ class GlobalJobAggregator {
       this.lastSyncedAt = nowIso;
       this.nextSyncAt = new Date(now.getTime() + SYNC_INTERVAL_MS).toISOString();
       this.newInLastSync = newlyDiscovered.length;
+      this.saveCacheToDisk();
 
       const meta = this.getMeta();
       for (const listener of this.listeners) {

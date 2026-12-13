@@ -3,22 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { ApplyModal } from './components/ApplyModal';
-import { EmailAlertsModal } from './components/EmailAlertsModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExploreRolesView } from './components/ExploreRolesView';
-import { HiringStudioView } from './components/HiringStudioView';
-import { MyApplicationsView } from './components/MyApplicationsView';
 import { OfflineBanner } from './components/PWAInstallControl';
-import { ProfileModal } from './components/ProfileModal';
-import { SavedRolesView } from './components/SavedRolesView';
-import { SignInModal } from './components/SignInModal';
 import { NavTab, TopBar } from './components/TopBar';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import {
   fetchGlobalJobs,
+  loadCachedGlobalJobs,
   loadSavedGlobalJobs,
   toggleSavedGlobalJob,
   triggerGlobalSync,
@@ -35,6 +29,28 @@ import {
 } from './services/openhireService';
 import { Application, GlobalAggregatorMeta, GlobalJob, Job, SavedJob } from './types';
 
+const ApplyModal = lazy(() =>
+  import('./components/ApplyModal').then((m) => ({ default: m.ApplyModal }))
+);
+const EmailAlertsModal = lazy(() =>
+  import('./components/EmailAlertsModal').then((m) => ({ default: m.EmailAlertsModal }))
+);
+const HiringStudioView = lazy(() =>
+  import('./components/HiringStudioView').then((m) => ({ default: m.HiringStudioView }))
+);
+const MyApplicationsView = lazy(() =>
+  import('./components/MyApplicationsView').then((m) => ({ default: m.MyApplicationsView }))
+);
+const ProfileModal = lazy(() =>
+  import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal }))
+);
+const SavedRolesView = lazy(() =>
+  import('./components/SavedRolesView').then((m) => ({ default: m.SavedRolesView }))
+);
+const SignInModal = lazy(() =>
+  import('./components/SignInModal').then((m) => ({ default: m.SignInModal }))
+);
+
 function OpenHireShell() {
   const {
     user,
@@ -45,17 +61,21 @@ function OpenHireShell() {
     resendVerificationEmail,
     refreshAuthUser,
   } = useAuth();
+  const [initialCache] = useState(() => loadCachedGlobalJobs());
   const [verifyingBusy, setVerifyingBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('explore');
   const [directJobs, setDirectJobs] = useState<Job[]>([]);
-  const [globalJobs, setGlobalJobs] = useState<GlobalJob[]>([]);
-  const [globalMeta, setGlobalMeta] = useState<GlobalAggregatorMeta | null>(null);
+  const [globalJobs, setGlobalJobs] = useState<GlobalJob[]>(() => initialCache?.jobs || []);
+  const [globalMeta, setGlobalMeta] = useState<GlobalAggregatorMeta | null>(
+    () => initialCache?.meta || null
+  );
   const [myJobs, setMyJobs] = useState<Job[]>([]);
   const [candidateApps, setCandidateApps] = useState<Application[]>([]);
   const [recruiterApps, setRecruiterApps] = useState<Application[]>([]);
   const [savedJobs, setSavedJobs] = useState<SavedJob[]>([]);
   const [savedGlobalJobs, setSavedGlobalJobs] = useState<GlobalJob[]>(() => loadSavedGlobalJobs());
-  const [jobsLoading, setJobsLoading] = useState(true);
+  const [jobsLoading, setJobsLoading] = useState(() => !(initialCache && initialCache.jobs.length > 0));
+  const hasGlobalJobsRef = useRef(Boolean(initialCache && initialCache.jobs.length > 0));
   const [syncingGlobal, setSyncingGlobal] = useState(false);
   const [userDataLoading, setUserDataLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -71,24 +91,27 @@ function OpenHireShell() {
 
   const loadGlobalFeed = useCallback(async () => {
     try {
-      const data = await fetchGlobalJobs({ limit: 180 });
+      const data = await fetchGlobalJobs({ limit: 120 });
       setGlobalJobs(data.jobs);
       setGlobalMeta(data.meta);
+      if (data.jobs.length > 0) {
+        hasGlobalJobsRef.current = true;
+      }
     } catch (err) {
       console.warn('Global jobs load warning:', err);
+    } finally {
+      setJobsLoading(false);
     }
   }, []);
 
   const loadPublicJobs = useCallback(async () => {
-    setJobsLoading(true);
-    try {
-      const [directResult] = await Promise.allSettled([fetchOpenJobs(), loadGlobalFeed()]);
-      if (directResult.status === 'fulfilled') {
-        setDirectJobs(directResult.value);
-      }
-    } finally {
-      setJobsLoading(false);
-    }
+    const globalPromise = loadGlobalFeed();
+    const directPromise = fetchOpenJobs()
+      .then((rows) => setDirectJobs(rows))
+      .catch(() => {
+        // Direct jobs remain empty if offline
+      });
+    await Promise.allSettled([globalPromise, directPromise]);
   }, [loadGlobalFeed]);
 
   const loadUserWorkspace = useCallback(async () => {
@@ -135,7 +158,7 @@ function OpenHireShell() {
       try {
         const meta = JSON.parse(event.data) as GlobalAggregatorMeta;
         setGlobalMeta(meta);
-        if (meta.totalCount > 0) {
+        if (meta.totalCount > 0 && !hasGlobalJobsRef.current) {
           void loadGlobalFeed();
         }
       } catch {
@@ -335,36 +358,45 @@ function OpenHireShell() {
           />
         )}
 
-        {activeTab === 'applications' && (
-          <MyApplicationsView
-            applications={candidateApps}
-            loading={userDataLoading}
-            onWithdraw={handleWithdraw}
-            onBrowseRoles={() => setActiveTab('explore')}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="bg-white border border-slate-200 rounded-xl p-8 space-y-3 animate-pulse">
+              <div className="h-5 w-1/3 bg-slate-200 rounded" />
+              <div className="h-24 w-full bg-slate-100 rounded" />
+            </div>
+          }
+        >
+          {activeTab === 'applications' && (
+            <MyApplicationsView
+              applications={candidateApps}
+              loading={userDataLoading}
+              onWithdraw={handleWithdraw}
+              onBrowseRoles={() => setActiveTab('explore')}
+            />
+          )}
 
-        {activeTab === 'saved' && (
-          <SavedRolesView
-            savedJobs={savedJobs}
-            savedGlobalJobs={savedGlobalJobs}
-            openJobs={directJobs}
-            loading={userDataLoading}
-            onRemoveSavedDirect={(job) => handleToggleSaveDirect(job, true)}
-            onRemoveSavedGlobal={handleToggleSaveGlobal}
-            onSelectApply={(job) => setApplyTargetJob(job)}
-            onBrowseRoles={() => setActiveTab('explore')}
-          />
-        )}
+          {activeTab === 'saved' && (
+            <SavedRolesView
+              savedJobs={savedJobs}
+              savedGlobalJobs={savedGlobalJobs}
+              openJobs={directJobs}
+              loading={userDataLoading}
+              onRemoveSavedDirect={(job) => handleToggleSaveDirect(job, true)}
+              onRemoveSavedGlobal={handleToggleSaveGlobal}
+              onSelectApply={(job) => setApplyTargetJob(job)}
+              onBrowseRoles={() => setActiveTab('explore')}
+            />
+          )}
 
-        {activeTab === 'hiring' && (
-          <HiringStudioView
-            myJobs={myJobs}
-            incomingApplications={recruiterApps}
-            loading={userDataLoading}
-            onRefresh={refreshAll}
-          />
-        )}
+          {activeTab === 'hiring' && (
+            <HiringStudioView
+              myJobs={myJobs}
+              incomingApplications={recruiterApps}
+              loading={userDataLoading}
+              onRefresh={refreshAll}
+            />
+          )}
+        </Suspense>
       </main>
 
       <footer className="border-t border-slate-200 bg-white mt-12 pb-[env(safe-area-inset-bottom)]">
@@ -396,28 +428,30 @@ function OpenHireShell() {
         </div>
       </footer>
 
-      {applyTargetJob && (
-        <ApplyModal
-          job={applyTargetJob}
-          onClose={() => setApplyTargetJob(null)}
-          onSubmitted={() => {
-            setApplyTargetJob(null);
-            setActionBanner(`Application submitted for ${applyTargetJob.title}.`);
-            void refreshAll();
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {applyTargetJob && (
+          <ApplyModal
+            job={applyTargetJob}
+            onClose={() => setApplyTargetJob(null)}
+            onSubmitted={() => {
+              setApplyTargetJob(null);
+              setActionBanner(`Application submitted for ${applyTargetJob.title}.`);
+              void refreshAll();
+            }}
+          />
+        )}
 
-      {profileModalOpen && <ProfileModal onClose={() => setProfileModalOpen(false)} />}
+        {profileModalOpen && <ProfileModal onClose={() => setProfileModalOpen(false)} />}
 
-      {alertsModalOpen && (
-        <EmailAlertsModal
-          availableCountries={(globalMeta?.countries || []).map((c) => c.name)}
-          onClose={() => setAlertsModalOpen(false)}
-        />
-      )}
+        {alertsModalOpen && (
+          <EmailAlertsModal
+            availableCountries={(globalMeta?.countries || []).map((c) => c.name)}
+            onClose={() => setAlertsModalOpen(false)}
+          />
+        )}
 
-      <SignInModal onNotice={(msg) => setActionBanner(msg)} />
+        <SignInModal onNotice={(msg) => setActionBanner(msg)} />
+      </Suspense>
     </div>
   );
 }
